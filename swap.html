@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Swap Board</title>
+<script src="analytics.js"></script>
+  
+<meta name="description" content="Run swap offers posted by SEPTA operators, by district. Unofficial: every swap still needs the dispatcher's approval.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/pa-account.css">
+<link rel="stylesheet" href="assets/pa-swap.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b4ea2">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root {
+  --ink:#0a0b0d; --ink2:#13151a; --ink3:#1d2028;
+  --line:rgba(255,255,255,0.07); --line2:rgba(255,255,255,0.13); --line3:rgba(255,255,255,0.22);
+  --dim:#4a4f5e; --mid:#8a909f; --text:#c8cdd8; --bright:#e8ecf4;
+  --amber:#f5a623; --amber-dim:rgba(245,166,35,0.12);
+  --green:#3dd68c; --green-dim:rgba(61,214,140,0.1);
+  --blue:#4d9fff; --blue-dim:rgba(77,159,255,0.1);
+  --red:#ff6b6b; --red-dim:rgba(255,107,107,0.1);
+  --violet:#a78bfa; --violet-dim:rgba(167,139,250,0.1);
+  --sans:'IBM Plex Sans Condensed',sans-serif; --mono:'IBM Plex Mono',monospace;
+}
+html{font-size:16px}
+body{background:var(--ink);color:var(--text);font-family:var(--sans);min-height:100vh;overflow-x:hidden}
+header{background:var(--ink2);border-bottom:1px solid var(--line2);padding:12px 16px;display:flex;align-items:center;gap:16px;position:sticky;top:0;z-index:200;justify-content:space-between}
+.hd-left{display:flex;align-items:center;gap:12px;min-width:0}
+.hd-dot{width:8px;height:8px;border-radius:50%;background:var(--amber);opacity:.7;flex:0 0 8px}
+.hd-title{font-family:var(--mono);font-size:15px;font-weight:600;letter-spacing:.04em;color:var(--bright)}
+.hd-sub{font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--dim);margin-top:2px}
+.hd-sub a{color:var(--dim);text-decoration:none}.hd-sub a:hover{color:var(--amber)}
+.wrap{max-width:860px;margin:0 auto;padding:16px}
+[hidden]{display:none!important}
+.k{font-family:var(--mono);font-size:9px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.04em;padding:6px 10px;border-radius:3px;border:1px solid var(--line2);color:var(--mid);background:var(--ink3)}
+.chip.amber{color:var(--amber);border-color:rgba(245,166,35,.35);background:var(--amber-dim)}
+.chip.violet{color:var(--violet);border-color:rgba(167,139,250,.35);background:var(--violet-dim)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.stat{background:var(--ink);padding:10px 12px}
+.stat .v{font-family:var(--mono);font-size:14px;font-weight:600;color:var(--text);margin-top:3px}
+.stat .v.pay{color:var(--amber)}
+.rowbtn{font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.06em;padding:6px 10px;background:none;border:1px solid var(--line2);border-radius:3px;color:var(--mid);cursor:pointer}
+.rowbtn:hover{color:var(--amber);border-color:var(--line3)}
+.hint{font-family:var(--sans);font-size:12px;color:var(--dim);line-height:1.5;margin-top:6px}
+.msgline{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:8px;min-height:16px}
+.msgline.ok{color:var(--green)}.msgline.err{color:var(--red)}
+.notice{font-family:var(--sans);font-size:13px;line-height:1.5;color:var(--mid);border:1px solid var(--line);border-radius:4px;background:var(--ink2);padding:12px 14px;margin-bottom:12px}
+.notice b{color:var(--bright)}
+@media (max-width:640px){ .stats{grid-template-columns:repeat(2,1fr)} }
+</style>
+<link rel="stylesheet" href="assets/pa-theme.css">
+<link rel="stylesheet" href="assets/pa-menu.css">
+<link rel="stylesheet" href="assets/pa-tags.css">
+<script src="assets/pa-menu.js" defer></script>
+<script src="assets/pa-tags.js"></script>
+</head>
+<body>
+
+<header>
+  <div class="hd-left">
+    <div class="hd-dot"></div>
+    <div>
+      <div class="hd-title">SWAP BOARD</div>
+    </div>
+  </div>
+  <div id="pa-slot"></div>
+</header>
+
+<div class="wrap">
+  <div class="notice"><b>Unofficial.</b> This board only connects operators. It never approves a swap: once two of you agree, you still arrange it with the dispatcher.</div>
+
+  <div class="sw-bar">
+    <div class="pa-field">
+      <label class="pa-label" for="district">District</label>
+      <select class="pa-select" id="district"><option value="">Loading…</option></select>
+    </div>
+    <a class="pa-submit" id="post-btn" href="home.html?view=swap&amp;new=1" style="text-align:center;text-decoration:none;flex:0 0 auto;width:auto;margin-top:0;padding:12px 14px">+ Post an offer</a>
+  </div>
+  <div id="list"><div class="sw-empty">Loading offers…</div></div>
+  <div class="hint" id="foot"></div>
+</div>
+
+<script type="module" src="assets/pa-account-ui.js"></script>
+<script type="module">
+import * as S from './assets/pa-schedule.js';
+import * as U from './assets/pa-swap-ui.js';
+import { pastCutoff } from './assets/pa-swap.js';
+import { listBoard, getOffer } from './assets/pa-swap-store.js';
+
+const $ = id => document.getElementById(id);
+const today = S.todayIso();
+const DISTRICT_KEY = 'pa_swap_district';
+const PENDING_KEY = 'pa_swap_pending';
+const signedIn = () => { try { return localStorage.getItem('pa_signed_in') === '1'; } catch (_) { return false; } };
+
+async function districts() {
+  const seasons = await S.loadSeasons();
+  const season = S.seasonFor(seasons, today);
+  const list = season ? await S.loadManifest(season) : [];
+  return list.map(d => ({ key: S.depotKeyOf(d.name), label: d.label }));
+}
+
+// A link shared on Facebook: ?offer=<id>. Someone signed in goes straight to
+// their Swap tab, where the offer is checked against their schedule.
+const sharedId = new URLSearchParams(location.search).get('offer');
+const inFacebook = /FBAN|FBAV|FB_IAB/.test(navigator.userAgent);
+
+// Signed out, an offer shows no name and no note: a shared link is open to all.
+const publicView = o => (signedIn() ? o : { ...o, posterName: '', prefs: { ...o.prefs, note: '' } });
+
+function chosen(list, shared) {
+  const q = (shared && shared.depotKey) || new URLSearchParams(location.search).get('d');
+  let saved = '';
+  try { saved = localStorage.getItem(DISTRICT_KEY) || ''; } catch (_) {}
+  return [q, saved].find(k => k && list.some(d => d.key === k)) || (list[0] && list[0].key) || '';
+}
+
+// The pop-up behind an offer. This page does not know anyone's schedule, so it
+// sends them to their Swap tab, where the offer opens again and is checked.
+function openOffer(full) {
+  const offer = publicView(full);
+  const { body, close } = U.sheet(U.sheetTitle(offer));
+  const poster = offer.posterName || 'The driver';
+  // No account: the whole offer first. An account is only for contacting the driver.
+  const offerBoxes = [U.runBox(poster + '’s run', offer.give, offer), U.wantsBox(offer, poster + ' wants')];
+  if (signedIn()) body.append(U.verdict('yellow', 'Does your run fit?', ['Open it in your Swap tab to check it against your schedule and request the swap.']), ...offerBoxes);
+  else {
+    if (offer.depotLabel) body.append(U.el('div', 'sw-side', offer.depotLabel));
+    body.append(...offerBoxes, U.verdict('yellow', 'Want this swap?', ['Create a free account to contact the driver. The app also checks if your run fits.']));
+  }
+  const acts = U.el('div', 'sw-acts');
+  const go = U.el('a', 'pa-submit', signedIn() ? 'Check my run' : 'Contact the driver');
+  go.href = 'home.html?view=swap&offer=' + encodeURIComponent(offer.id);
+  go.style.textAlign = 'center'; go.style.textDecoration = 'none';
+  go.addEventListener('click', () => { try { localStorage.setItem(PENDING_KEY, offer.id); } catch (_) {} });
+  acts.append(go, U.button('pa-ghost', 'Not now', close));
+  body.appendChild(acts);
+  if (inFacebook && !signedIn()) body.appendChild(U.el('div', 'hint', 'You are inside Facebook. If you sign in with Google, open this page in your phone’s browser first: tap the menu (⋯ or ⋮), then the choice to open in a browser.'));
+}
+
+function openGone() {
+  const { body, close } = U.sheet('Swap offer');
+  body.append(U.verdict('red', 'This swap is no longer open', ['Someone took it, it was taken down, or its run has started.']),
+    U.button('pa-submit', 'See the open offers', close));
+}
+
+/** Open the offer the link names. Returns it, or null when it is gone. */
+async function openShared() {
+  let offer = null;
+  try {
+    offer = await Promise.race([getOffer(sharedId),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 15000))]);
+  } catch (e) {
+    // An offer hidden by reports is refused: gone, as far as the reader goes.
+    // Anything else is the signal; the board says so itself.
+    if (e.code !== 'permission-denied') { console.warn('[swap] offer', e); return null; }
+  }
+  if (offer && offer.status === 'open' && !pastCutoff(offer, Date.now())) openOffer(offer); else openGone();
+  return offer;
+}
+
+async function show(key) {
+  const list = $('list');
+  list.innerHTML = '<div class="sw-empty">Loading offers…</div>';
+  try { localStorage.setItem(DISTRICT_KEY, key); } catch (_) {}
+  const u = new URL(location.href); u.searchParams.set('d', key); history.replaceState(null, '', u);
+  let offers;
+  try {
+    offers = await Promise.race([listBoard(key, today),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 15000))]);
+  }
+  catch (e) {
+    console.warn('[swap] board', e);
+    list.innerHTML = '';
+    const box = U.el('div', 'sw-empty', 'Could not load offers. Check your signal and try again.');
+    box.appendChild(U.el('br'));
+    const retry = U.button('pa-ghost', 'Try again', () => show(key));
+    retry.style.marginTop = '12px';
+    box.appendChild(retry);
+    list.appendChild(box);
+    return;
+  }
+  list.innerHTML = '';
+  if (!offers.length) {
+    list.appendChild(U.el('div', 'sw-empty', 'No open offers for this district right now.'));
+  }
+  offers.forEach(o => list.appendChild(U.offerRow(o, () => openOffer(o))));
+  $('foot').textContent = offers.length ? offers.length + ' open offer' + (offers.length === 1 ? '' : 's') + '. An offer disappears the moment its run starts.' : '';
+}
+
+(async () => {
+  if (sharedId && signedIn()) { location.replace('home.html?view=swap&offer=' + encodeURIComponent(sharedId)); return; }
+  // The offer opens as soon as it is here; the board fills in behind it.
+  const [list, shared] = await Promise.all([districts().catch(() => []), sharedId ? openShared() : null]);
+  const sel = $('district');
+  sel.innerHTML = '';
+  list.forEach(d => { const o = document.createElement('option'); o.value = d.key; o.textContent = d.label; sel.appendChild(o); });
+  if (!list.length) { $('list').innerHTML = '<div class="sw-empty">Could not load the district list. Check your signal and reload.</div>'; return; }
+  sel.value = chosen(list, shared);
+  sel.addEventListener('change', () => {
+    const u = new URL(location.href); u.searchParams.delete('offer'); history.replaceState(null, '', u);
+    show(sel.value);
+  });
+  show(sel.value);
+})();
+</script>
+</body>
+</html>
