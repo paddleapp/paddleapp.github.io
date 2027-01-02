@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script src="assets/pa-move.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Pull Outs &amp; Pull Ins</title>
+
+<script src="analytics.js"></script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans+Condensed:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/pa-account.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b4ea2">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/pa-run-card.css">
+<link rel="stylesheet" href="assets/pa-scorecard.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:#eef2f8;color:#08122b;font-family:'IBM Plex Sans Condensed',system-ui,sans-serif;min-height:100vh;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+
+/* Depot picker band, like Live / Trip Sheets. */
+.po-head{position:sticky;top:60px;z-index:200;background:#0b4ea2;padding:8px 16px 12px;border-bottom:3px solid #c8102e}
+.po-title{color:#fff;font-size:19px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;text-align:center;margin:0 0 8px}
+.po-select-wrap{position:relative}
+.po-select{width:100%;appearance:none;-webkit-appearance:none;background:#fff;color:#0b4ea2;border:0;border-bottom:3px solid #c8102e;border-radius:8px;
+  font:inherit;font-size:17px;font-weight:700;padding:10px 36px 9px 12px;box-shadow:0 2px 6px rgba(8,18,43,.25)}
+.po-arrow{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#c8102e;pointer-events:none;font-size:14px}
+
+/* Cards in a grid like the Paddles page: 340px columns, as many as fit (one on a phone). */
+#poList{padding:16px 12px 24px!important;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px;align-items:start}
+#poList > .po-msg{grid-column:1/-1}
+.po-label{padding:10px 16px 8px;font-size:15px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;text-align:center;
+  border-bottom:1px solid #d5dce8;background:#fff}
+.po-sub{display:block;font-size:13px;font-weight:600;letter-spacing:.06em;color:#56627a;margin-top:2px}
+.po-msg{text-align:center;padding:48px 16px;color:#56627a;font-size:15px}
+
+/* One event: the time line on top of the Paddle App run card. */
+.po-ev{margin-bottom:0;scroll-margin-top:calc(68px + var(--po-hh,190px))}
+.po-time{display:flex;align-items:center;gap:8px;padding:7px 12px;font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:700;color:#fff;background:#0b4ea2}
+.po-time .po-kind{font-size:11px;letter-spacing:.08em;padding:2px 6px;border-radius:3px;background:rgba(255,255,255,.2)}
+.po-time .po-clock{font-size:16px;white-space:nowrap}
+.po-time .po-kind,.po-time .po-due{flex:none}
+.po-ev.in .po-time .po-kind{letter-spacing:.02em;padding:2px 5px}
+/* Always one line (deen): a narrow phone gets smaller text, never a second line. */
+@media (max-width:380px){
+  .po-ev .prc-stack .po-time.prc-top{gap:5px;padding-left:9px;padding-right:7px}
+  .po-time .po-kind{font-size:10px;letter-spacing:.03em;padding:2px 4px}
+  .po-time .po-clock{font-size:14px}
+  .po-time .pa-blk{font-size:12px;padding:2px 5px}
+  .po-time .po-due{font-size:12px;padding:2px 6px}
+}
+@media (max-width:340px){
+  .po-ev .prc-stack .po-time.prc-top{gap:4px}
+  .po-time .po-clock{font-size:13px}
+  .po-time .pa-blk,.po-time .po-due{font-size:11px;padding:2px 4px}
+  .po-ev.in .po-time .po-kind{font-size:9px;letter-spacing:0;padding:2px 3px}
+}
+.po-time .po-where{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.po-time .pa-blk{box-shadow:0 0 0 1px rgba(255,255,255,.55)}
+.po-time .po-due{margin-left:auto;white-space:nowrap;font-size:13px;padding:2px 7px;border-radius:10px;background:#fff;color:#0b4ea2}
+.po-ev.in .po-time{background:#6a3fc1}
+.po-ev.in .po-time .po-due{color:#6a3fc1}
+.po-ev.next .po-time .po-due{background:#ffd400;color:#2b2200}
+/* The last 15 minutes: gray but readable, for a bus that is late (deen). */
+.po-ev.past{opacity:.75;filter:grayscale(1)}
+/* Every card is short (deen) - time, run, PADDLE, To / From; a tap on it (not on
+   a button) opens the rest. */
+.po-ev .po-time,.po-ev .po-place{cursor:pointer}
+.po-ev:not(.open) .prc-head-bottom,.po-ev:not(.open) .prc > :not(.prc-head):not(.po-place){display:none}
+.po-ev .po-place::after{content:'▾';flex:none;color:#56627a;font-size:14px}
+.po-ev.open .po-place::after{content:'▴'}
+#poRecent{display:contents}
+#poRecent:not(:has(.po-ev)){display:none}
+/* All of today's done: banner on top, then the next one with a countdown. */
+.po-done{grid-column:1/-1;border-radius:10px;overflow:hidden;border:1px solid #c9d3e3;background:#fff;box-shadow:0 2px 6px rgba(8,18,43,.08)}
+.po-done-t{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 14px;background:#12753a;color:#fff;font-size:17px;font-weight:800;text-align:center}
+.po-done.in .po-done-t{background:#6a3fc1}
+.po-done-next{padding:12px 14px;text-align:center;font-size:16px;font-weight:600;color:#08122b;line-height:1.45}
+.po-done-next b{font-weight:800;color:#0b4ea2}
+.po-done.in .po-done-next b{color:#6a3fc1}
+.po-done-next .po-cd{display:inline-block;font-family:'IBM Plex Mono',monospace;font-weight:800;color:#c8102e;white-space:nowrap}
+/* The next day's cards, under that day's name; then today's, grayed. */
+#poNextDay{display:contents}
+.po-day-h{grid-column:1/-1;margin-top:6px;padding:9px 12px;border-radius:8px;background:#0b4ea2;color:#fff;font-size:17px;font-weight:800;text-align:center}
+.po-day-h .po-sub{color:#dbe7fa}
+.po-day-h.done{background:#d5dce8;color:#56627a;font-size:15px}
+.po-ev .prc-seg.po-hit{background:rgba(255,212,0,.22)}
+.po-ev .prc-stack{border-radius:8px;overflow:hidden}
+.po-place-wrap{margin-top:8px}
+.po-place-wrap .po-select{text-overflow:ellipsis}
+/* Bottom of the card: where the bus goes first / the terminal it pulls in from. */
+.po-place{display:flex;align-items:baseline;gap:8px;padding:9px 12px 9px 16px;border-top:1px solid #d5dce8;background:#eef4fd;font-size:15px;line-height:1.25;color:#08122b}
+.po-ev.in .po-place{background:#f3eefc}
+.po-place-k{flex:none;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#56627a}
+.po-place-n{flex:1;min-width:0;font-weight:700;overflow-wrap:anywhere}
+.po-place-t{flex:none;font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:700;white-space:nowrap;text-align:right}
+/* Pull ins: how late / early the bus is running, under its expected time. */
+.po-place{flex-wrap:wrap}
+.po-place::after{order:1}
+.po-late{order:2;flex:0 0 100%;margin-top:-5px;padding-right:15px;text-align:right;font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:12px;color:#c8102e}
+.po-late.early{color:#8a5a00}
+
+/* Pull Outs (left) | Pull Ins (right), always at the bottom. */
+.po-bar{position:fixed;left:0;right:0;bottom:0;z-index:300;display:flex;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+  background:#fff;border-top:1px solid #d5dce8;box-shadow:0 -2px 8px rgba(8,18,43,.08)}
+.po-tab{flex:1;padding:12px 8px;border-radius:24px;border:1.5px solid #0b4ea2;background:#fff;color:#0b4ea2;font:inherit;font-size:16px;font-weight:800;cursor:pointer}
+.po-tab.on{background:#0b4ea2;color:#fff}
+.po-tab[data-po="in"]{border-color:#6a3fc1;color:#6a3fc1}
+.po-tab[data-po="in"].on{background:#6a3fc1;color:#fff}
+</style>
+<link rel="stylesheet" href="assets/pa-theme.css">
+<style>
+/* After the theme: it paints a stacked card's top light; this strip stays
+   solid blue (out) / purple (in) with white text. */
+.po-ev .prc-stack .po-time.prc-top{background:#0b4ea2 !important;color:#fff !important;border:0 !important}
+.po-ev.in .prc-stack .po-time.prc-top{background:#6a3fc1 !important}
+.po-ev .prc-stack{border:1px solid #c9d3e3 !important}
+</style>
+<link rel="stylesheet" href="assets/pa-menu.css">
+<link rel="stylesheet" href="assets/pa-tags.css">
+<script src="assets/pa-menu.js" defer></script>
+<script src="assets/pa-tags.js"></script>
+</head>
+<body>
+
+<div class="po-head">
+  <h1 class="po-title">Pull Outs &amp; Pull Ins</h1>
+  <!-- Depot, then the location: where the bus goes first (To, pull outs) or
+       comes from (From, pull ins). No route filter (deen). -->
+  <div class="po-select-wrap">
+    <select id="depotSelect" class="po-select" aria-label="Depot" autocomplete="off"><option value="">Loading depots…</option></select>
+    <span class="po-arrow">▾</span>
+  </div>
+  <div class="po-select-wrap po-place-wrap">
+    <select id="placeSelect" class="po-select" aria-label="To: first departure location" autocomplete="off"><option value="">To: all locations</option></select>
+    <span class="po-arrow">▾</span>
+  </div>
+  <div id="poDays" class="pa-days" role="group" aria-label="Day"></div>
+</div>
+
+<div id="poLabel" class="po-label">Pull Outs</div>
+<div id="poList" class="at-list pa-sc"><div class="po-msg">Loading…</div></div>
+
+<nav class="po-bar" aria-label="Pull outs or pull ins">
+  <button type="button" class="po-tab" data-po="out">Pull Outs</button>
+  <button type="button" class="po-tab" data-po="in">Pull Ins</button>
+</nav>
+
+<script type="module">
+// ==========================================================================
+// Pull Outs / Pull Ins: every run of the depot pulling out (or in) today,
+// earliest to latest, as the Paddles page's scorecards; the list opens at
+// the current / next one (the ones already past are above, grayed).
+//
+// Today = the calendar day (same rule as Live / Trip Sheets): today's pick -
+// night liners (a run starting 11 PM-4 AM) included - plus, midnight to 4 AM,
+// last night's runs that pull in after midnight; and from 11 PM tomorrow's
+// night liners that pull out after midnight. Pull outs by the schedule;
+// pull ins by when the bus gets to its last terminal, live lateness included.
+// The depot is the app-wide one (bt_depot, shared with Paddles / Live).
+// ==========================================================================
+import {
+  loadSeasons, seasonFor, loadManifest, loadCalendarOverrides, dayTypeFor, dayLabel,
+  printPaddleUrl, loadPaddle, normalizeRun, loadPaddleLinks, pieceTrips, todayIso, addDays, fmtClock, minToMs,
+  isAlternateWeekday, alternateSlug
+} from './assets/pa-schedule.js';
+import { modelFromRun, card, stack } from './assets/pa-run-card.js';
+
+const NIGHT_FROM = 23 * 60, OWL_END = 4 * 60;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const lsGet = k => { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+
+let districts = [], overrides = {}, view = lsGet('po_view') === 'in' ? 'in' : 'out';
+let events = { out: [], in: [] }, loadSeq = 0, dayKey = '';
+// Last night's pull ins stay on the list until the last one is in (+2 min),
+// not cut at 4 AM: Midvale has some at 4:03 / 4:04 AM. Clock minutes.
+let leftoverEnd = OWL_END;
+const LEFTOVER_LOOK = 8 * 60;       // look for last night's pull ins until 8 AM
+const keyFor = now => todayIso() + '|' + (now < Math.max(OWL_END, leftoverEnd) ? 'owl' : now >= NIGHT_FROM ? 'late' : 'day');
+// Day tags: today's day (live: next / past, "in 5 min") or another day of the
+// depot's schedule (that day's list, plain). Search: run or block number.
+let todayAlt = false;               // today's list is off the alternate paddles
+let selDay = '';                    // '' = today
+let doneShown = false;              // the "all of today's ... are complete" banner is up
+// Location dropdown: '' = all. A pull out's place is its first departure's stop,
+// a pull in's the last terminal it arrives at (addPlaces).
+let placeSel = '';
+const RECENT = 15;                  // minutes a past one stays with the current ones
+// Pull ins of today: e.late = minutes the live bus is behind (- early), see applyLive.
+// A card's time: a pull out's from the depot; a pull in's is when the bus gets to
+// its last terminal (the From time), live - not the depot, riders wait there (deen).
+const arrives = e => (e.place ? e.place.at + e.min - e.at : e.min) + (e.late || 0);
+const dueAt = e => (e.isIn ? arrives(e) : e.min);
+const isPast = (e, now) => dueAt(e) < now - 2;
+const isRecent = (e, now) => isPast(e, now) && dueAt(e) >= now - RECENT;
+const byArrival = (a, b) => arrives(a) - arrives(b) || a.min - b.min || Number(a.x.run.runNo) - Number(b.x.run.runNo);
+// The list: pull outs by time, pull ins by arrival at the From terminal (deen);
+// today the ones already in come first, so past / next stay in one piece.
+function inView() {
+  const list = events[view].filter(e => !placeSel || (e.place && e.place.group === placeSel));
+  if (view !== 'in') return list;
+  const now = nowMin(), past = e => (!otherDay() && isPast(e, now) ? 0 : 1);
+  return list.sort((a, b) => past(a) - past(b) || byArrival(a, b));
+}
+const todayName = () => dayLabel(dayTypeFor(todayIso(), overrides));
+const curDist = () => districts.find(d => (d.label || d.name) === $('depotSelect').value);
+const otherDay = () => !!selDay && selDay !== todayName();
+
+// A run's start (report) as clock minutes, for the night-liner rule.
+const startClock = row => { const m = String(row.start || '').match(/(\d{1,2}):(\d{2})\s*([AP]M)/i); if (!m) return null; let h = +m[1] % 12; if (/p/i.test(m[3])) h += 12; return h * 60 + +m[2]; };
+const isNight = row => { const s = startClock(row); return s != null && (s >= NIGHT_FROM || s < OWL_END); };
+
+// The paddle a depot works on a date: 'alternate' on a weekday SEPTA runs its
+// alternate schedule, when the depot has alternate paddles (the others work
+// their regular weekday ones). As on Live (block-tracker.html paddleOf).
+async function workType(dist, iso) {
+  const t = dayTypeFor(iso, overrides);
+  return t === 'weekday' && await isAlternateWeekday(iso) && await alternateSlug(dist.name) ? 'alternate' : t;
+}
+// One day's runs of a depot: [{ run, row, day }] with times on that day's clock.
+// `iso` picks the version worked that date of a run listed twice (Mon–Thu / Fri).
+async function runsOf(slug, dayType, iso) {
+  const rows = await loadPaddle(slug, dayType, iso);
+  return [...rows.values()].map(row => ({ row, run: withTrips(normalizeRun(row, dayType), slug, dayType, iso), dayType }));
+}
+
+// ---- where the bus goes first / pulls in from ------------------------------
+// What pieceTrips needs to find a run's trips, as getRun sets it: the date
+// worked and where SEPTA's own paddle is.
+function withTrips(run, slug, dayType, iso) {
+  if (!run) return run;
+  const septa = { slug, dayType, runNo: run.runNo, starts: run.pieces.map(p => p.startMin), ends: run.pieces.map(p => p.endMin), blocks: run.pieces.map(p => String(p.block)), labels: run.pieces.map(p => p.routeLabel), iso: iso || '' };
+  run.pieces.forEach(p => { p.iso = iso; p.septa = septa; });
+  return run;
+}
+// Stop names without SEPTA's stop codes (as on My Run) and, for the names off
+// SEPTA's paddle, without its "Rt428 Lv" in front.
+const placeName = n => String(n || '').replace(/^Rt\d+\s+/i, '').replace(/^Lv\s+/i, '').replace(/\s*-\s*(FS|NS|MBFS|MBNS|MB)\b.*$/i, '')
+  .replace(/Trans(it|portation) Center/i, 'TC').replace(/\bTc\b/, 'TC').trim();
+// One entry per transportation center in the dropdown, not one per berth.
+const placeGroup = n => { const m = /^(?:.*& )?([^&()]*?\bTC)\b/.exec(n); return m ? m[1] : n; };
+// The first trip of the bus from this pull out, or the last one before this
+// pull in: { name, group, at } or null. A route change (CG) keeps the same
+// bus, so a piece without trips of its own looks at the next (previous) one.
+async function placeOf(run, i, kind) {
+  const P = run.pieces, out = kind === 'out';
+  for (let k = i; P[k]; k += out ? 1 : -1) {
+    if (k !== i && (P[k].block !== P[i].block || String(P[out ? k - 1 : k].endType).toUpperCase() !== 'CG')) break;
+    let trips = await pieceTrips(P[k], run.dayType).catch(() => []);
+    // Relieved on the street during the block's last trip: that trip, which left
+    // before this piece began (Midvale 506, 557).
+    if (!trips.length && !out && P[k].startMin != null)
+      trips = (await pieceTrips({ ...P[k], startMin: P[k].startMin - 90 }, run.dayType).catch(() => [])).filter(t => t.e > P[k].startMin);
+    // The official paddle's trips; one only the live schedule has doesn't count.
+    if (trips.some(t => !(t.diff && t.diff.kind === 'extra'))) trips = trips.filter(t => !(t.diff && t.diff.kind === 'extra'));
+    if (!trips.length) continue;
+    const t = out ? trips[0] : trips.reduce((a, x) => (x.e > a.e ? x : a));
+    const name = placeName(out ? t.first : t.last);
+    if (!name) return null;
+    // s: when that trip leaves; prev: the bus's trip before it (applyLive).
+    const prev = out ? null : trips.filter(x => x.e <= t.s).reduce((a, x) => (!a || x.e > a.e ? x : a), null);
+    return { name, group: placeGroup(name), at: out ? t.s : t.e, s: t.s, prev: prev && { s: prev.s, e: prev.e } };
+  }
+  return null;
+}
+const addPlaces = ev => Promise.all(['out', 'in'].flatMap(kind => ev[kind].map(async e => { e.place = await placeOf(e.x.run, e.piece, kind); })));
+// The dropdown: the places of the pull outs (pull ins) shown.
+function fillPlaces() {
+  const places = [...new Set(events[view].map(e => e.place && e.place.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  if (placeSel && !places.includes(placeSel)) placeSel = '';
+  const sel = $('placeSelect');
+  sel.setAttribute('aria-label', view === 'out' ? 'To: first departure location' : 'From: last terminal');
+  const word = view === 'out' ? 'To' : 'From';
+  sel.innerHTML = '<option value="">' + word + ': all locations</option>' + places.map(p => '<option value="' + esc(p) + '">' + word + ' ' + esc(p) + '</option>').join('');
+  sel.value = placeSel;
+}
+// Under the expected time: the scheduled one and the live minutes, "1:20 + 5 min late" (deen).
+const lateHtml = (l, at) => (l ? '<span class="po-late' + (l < 0 ? ' early' : '') + '">' + esc(fmtClock(at).replace(/\s*[AP]M$/i, '')) + (l < 0 ? ' − ' : ' + ') + Math.abs(l) + ' min ' + (l < 0 ? 'early' : 'late') + '</span>' : '');
+// The line's text; e.place: undefined = still loading, null = not in the schedule.
+const placeHtml = e => '<span class="po-place-k">' + (view === 'out' ? 'To' : 'From') + '</span>' +
+  '<span class="po-place-n">' + (e.place ? esc(e.place.name) : e.place === undefined ? '…' : 'Not known') + '</span>' +
+  (e.place ? '<span class="po-place-t">' + esc(fmtClock(e.place.at + (e.late || 0))) + '</span>' + lateHtml(e.late, e.place.at) : '');
+// A new list: shown at once; the places are filled in when the timetables are
+// here (first, when a location is picked: the list depends on them).
+async function show(ev, my) {
+  if (placeSel || view === 'in') await addPlaces(ev);   // pull ins are ordered by them
+  if (view === 'in' && !otherDay()) {                   // and by the live buses, if they answer soon
+    await Promise.race([loadLive(), new Promise(ok => setTimeout(ok, 2500))]);
+    applyLive(ev);
+  }
+  if (my !== loadSeq) return;
+  events = ev;
+  fillPlaces();
+  dayKey = keyFor(nowMin());
+  const sorted = view === 'in';
+  render(true);
+  await addPlaces(ev);
+  if (my !== loadSeq) return;
+  fillPlaces();
+  if (view === 'in' && !sorted) { render(true); return; }   // switched to Pull Ins meanwhile
+  for (const e of inView()) if (e.el) e.el.querySelector('.po-place').innerHTML = placeHtml(e);
+}
+
+// ---- live buses (pull ins of today) ----------------------------------------
+// SEPTA's all-routes feed, by block: minutes late (998 = no data). JSONP: the
+// feed can't be read with fetch from another site.
+const LIVE_URLS = ['https://www3.septa.org/api/TransitViewAll/index.php?callback=', 'https://www3.septa.org/hackathon/TransitViewAll/?callback='];
+let live = new Map(), liveJob = null;
+function jsonp(url) {
+  return new Promise((ok, no) => {
+    const cb = 'po_live_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), el = document.createElement('script');
+    const end = (f, v) => { clearTimeout(t); el.remove(); window[cb] = () => {}; f(v); };
+    const t = setTimeout(() => end(no), 10000);
+    window[cb] = d => end(ok, d);
+    el.onerror = () => end(no);
+    el.src = url + cb;
+    document.head.appendChild(el);
+  });
+}
+function loadLive() {
+  return liveJob || (liveJob = (async () => {
+    live = new Map();                                   // no answer: no old positions
+    for (const u of LIVE_URLS) {
+      const d = await jsonp(u).catch(() => null);
+      if (!d || !Array.isArray(d.routes)) continue;
+      for (const o of d.routes) for (const rows of Object.values(o || {})) for (const b of Array.isArray(rows) ? rows : []) {
+        const late = Math.round(parseFloat(b.late));
+        if (b.BlockID && isFinite(late) && Math.abs(late) <= 180) live.set(String(b.BlockID), late);
+      }
+      break;
+    }
+  })().finally(() => { liveJob = null; }));
+}
+// How late each bus gets to its last terminal. On its last trip: as late as it is
+// now. On the trip before: only what the layover doesn't make up. Once it is
+// there (or off the feed) the last known minutes stay.
+function applyLive(ev) {
+  const now = nowMin();
+  for (const e of ev.in) {
+    const p = e.place, l = live.get(String(e.block));
+    if (!p || l === undefined) continue;
+    const sh = e.min - e.at;
+    if (now > p.at + sh + l + 3) continue;
+    if (now >= p.s + sh) e.late = l;
+    else if (p.prev && now >= p.prev.s + sh) e.late = Math.max(0, p.prev.e + l - p.s);
+  }
+}
+
+// Paddle links by "Weekday-101" / "Alternate-101".
+async function linksOf(dist) {
+  const altSlug = await alternateSlug(dist.name);
+  const sets = await Promise.all([dist.name, altSlug].filter(Boolean).map(s => loadPaddleLinks(s).catch(() => new Map())));
+  return new Map(sets.flatMap(m => [...m]));
+}
+function urlOf(links, dayType, runNo) {
+  const link = links.get(dayLabel(dayType) + '-' + runNo);
+  return link ? ((window.innerWidth <= 768 ? link.moblink || link.pclink : link.pclink || link.moblink) || '') : '';
+}
+
+async function build() {
+  const my = ++loadSeq;
+  const label = $('depotSelect').value;
+  const dist = districts.find(d => (d.label || d.name) === label);
+  if (!dist) { $('poList').innerHTML = '<div class="po-msg">No depot</div>'; return; }
+  $('depotSelect').dataset.slug = dist.name;
+  $('poList').innerHTML = '<div class="po-msg">Loading ' + esc(label) + '…</div>';
+  renderDays();
+  const today = todayIso(), now = nowMin();
+  if (otherDay()) {
+    // Another day: its runs on its own clock, no "now".
+    const dt = PaTags.dayKey(selDay);
+    const links = await loadPaddleLinks(dist.name).catch(() => new Map());
+    // A run listed in two versions: the one worked on this day's next date.
+    let on = addDays(today, 1);
+    for (let i = 1; i <= 7 && dayLabel(dayTypeFor(on, overrides)) !== selDay; i++) on = addDays(today, i + 1);
+    // Its trips: the next such date on the regular timetable, as these paddles are.
+    let tripsOn = on;
+    for (let i = 1; i <= 21; i++) {
+      const iso = addDays(today, i);
+      if (dayLabel(dayTypeFor(iso, overrides)) === selDay && !(dt === 'weekday' && await isAlternateWeekday(iso))) { tripsOn = iso; break; }
+    }
+    const rows = await loadPaddle(dist.name, encodeURIComponent(selDay.toLowerCase()), on).catch(() => new Map());
+    if (my !== loadSeq) return;
+    const out = [], inn = [];
+    for (const row of rows.values()) {
+      const run = withTrips(normalizeRun(row, dt), dist.name, dt, tripsOn);
+      if (!run) continue;
+      const link = links.get(selDay + '-' + run.runNo) || links.get(dayLabel(dt) + '-' + run.runNo);
+      const url = link ? ((window.innerWidth <= 768 ? link.moblink || link.pclink : link.pclink || link.moblink) || '') : '';
+      const x = { run, row, dayType: dt };
+      run.pieces.forEach((p, i) => {
+        const base = { x, url, piece: i, block: p.block, route: p.routeLabel, p };
+        if (String(p.startType).toUpperCase() === 'O' && p.startMin != null) out.push({ ...base, min: p.startMin, at: p.startMin });
+        if (String(p.endType).toUpperCase() === 'I' && p.endMin != null) inn.push({ ...base, isIn: true, min: p.endMin, at: p.endMin });
+      });
+    }
+    const byTime = (a, b) => a.min - b.min || Number(a.x.run.runNo) - Number(b.x.run.runNo);
+    const ev = { out: out.sort(byTime), in: inn.sort(byTime) };
+    await addRoutes(ev);
+    if (my !== loadSeq) return;
+    await show(ev, my);
+    return;
+  }
+  const tType = await workType(dist, today);
+  const links = await linksOf(dist);
+  const has = t => t === 'alternate' || (dist.days || []).includes(dayLabel(t));
+  const sets = [];
+  // Today's runs, on today's clock.
+  if (has(tType)) sets.push({ list: await runsOf(dist.name, tType, today).catch(() => []), shift: 0, keep: () => true });
+  // After midnight: last night's runs that pull in after midnight - until 4 AM,
+  // or later while one of them still has to pull in (then +2 min).
+  leftoverEnd = OWL_END;
+  if (now < LEFTOVER_LOOK) {
+    const yType = await workType(dist, addDays(today, -1));
+    if (has(yType)) {
+      const list = await runsOf(dist.name, yType, addDays(today, -1)).catch(() => []);
+      let last = -1;
+      for (const x of list) if (x.run && !isNight(x.row)) for (const p of x.run.pieces)
+        if (String(p.endType).toUpperCase() === 'I' && p.endMin != null && p.endMin - 1440 >= 0) last = Math.max(last, p.endMin - 1440);
+      leftoverEnd = Math.max(OWL_END, last + 3);
+      if (now < leftoverEnd) sets.push({ list, shift: -1440, keep: x => !isNight(x.row), lastNight: true });
+    }
+  }
+  // From 11 PM: tomorrow's night liners pull out after midnight.
+  if (now >= NIGHT_FROM) {
+    const nType = await workType(dist, addDays(today, 1));
+    if (has(nType)) sets.push({ list: await runsOf(dist.name, nType, addDays(today, 1)).catch(() => []), shift: 1440, keep: x => isNight(x.row), tonight: true });
+  }
+  if (my !== loadSeq) return;
+  const out = [], inn = [];
+  for (const set of sets) {
+    for (const x of set.list) {
+      if (!x.run || !set.keep(x)) continue;
+      const url = urlOf(links, x.dayType, x.run.runNo);
+      x.run.pieces.forEach((p, i) => {
+        const base = { x, url, piece: i, block: p.block, route: p.routeLabel, p, lastNight: !!set.lastNight, tonight: !!set.tonight };
+        if (String(p.startType).toUpperCase() === 'O' && p.startMin != null) out.push({ ...base, min: p.startMin + set.shift, at: p.startMin });
+        if (String(p.endType).toUpperCase() === 'I' && p.endMin != null) {
+          const m = p.endMin + set.shift;
+          // Last night's runs: only the pull-ins after midnight (and, just after
+          // midnight, those of the last 2 hours: one may be late).
+          if (!set.lastNight || m >= Math.min(0, now - 120)) inn.push({ ...base, isIn: true, min: m, at: p.endMin });
+        }
+      });
+    }
+  }
+  const byTime = (a, b) => a.min - b.min || Number(a.x.run.runNo) - Number(b.x.run.runNo);
+  const ev = { out: out.filter(e => !e.lastNight || (e.min < 0 && e.min >= now - RECENT)).sort(byTime), in: inn.filter(e => !e.tonight).sort(byTime) };
+  await addRoutes(ev);
+  if (my !== loadSeq) return;
+  todayAlt = tType === 'alternate';
+  await show(ev, my);
+}
+
+// Each event's route at that moment (two-route pieces looked up in the timetable).
+async function addRoutes(ev) {
+  await Promise.all([...ev.out, ...ev.in].map(async e => {
+    e.rt = await PaTags.resolveRoute(e.route, e.block, e.x.dayType, e.at, e.p.startMin, e.p.endMin);
+  }));
+}
+
+// ---- After the last one of today: the next one ------------------------------
+// The first pull out (pull in) of the next day this depot runs, from that
+// day's own schedule - its day type by the calendar (a Friday night looks at
+// Saturday's, a holiday at its override) - and the location picked.
+// Returns that day's whole list, as events for evCard: { iso, k (days ahead),
+// dt, list } or null; cached per depot / day / location.
+const nextCache = new Map();
+async function nextDay(kind) {
+  const dist = curDist();
+  if (!dist) return null;
+  const today = todayIso(), place = placeSel;
+  const key = [dist.name, today, kind, placeSel].join('|');
+  if (nextCache.has(key)) return nextCache.get(key);
+  const job = (async () => {
+    const has = t => t === 'alternate' || (dist.days || []).includes(dayLabel(t));
+    for (let k = 1; k <= 8; k++) {
+      const iso = addDays(today, k), dt = await workType(dist, iso);
+      if (!has(dt)) continue;
+      const list = await runsOf(dist.name, dt, iso).catch(() => []);
+      const links = await linksOf(dist);
+      const cand = [];
+      for (const x of list) {
+        if (!x.run) continue;
+        x.run.pieces.forEach((pc, i) => {
+          const isOut = kind === 'out';
+          const type = String(isOut ? pc.startType : pc.endType).toUpperCase();
+          const min = isOut ? pc.startMin : pc.endMin;
+          if (type !== (isOut ? 'O' : 'I') || min == null) return;
+          const ms = minToMs(iso, min);
+          // Already on today's list (a night liner pulling out after 11 PM).
+          if (ms <= Date.now()) return;
+          cand.push({ isIn: !isOut, ms, min, at: min, x, url: urlOf(links, dt, x.run.runNo), piece: i, block: pc.block, route: pc.routeLabel, p: pc });
+        });
+      }
+      await addRoutes({ out: cand, in: [] });
+      let hits = cand;
+      if (place || kind === 'in') {
+        await Promise.all(hits.map(async c => { c.place = await placeOf(c.x.run, c.piece, kind); }));
+        if (kind === 'in') {
+          for (const c of hits) c.ms += (arrives(c) - c.min) * 60000;
+          hits = hits.filter(c => c.ms > Date.now());
+        }
+        if (place) hits = hits.filter(c => c.place && c.place.group === place);
+      }
+      if (hits.length) return { iso, k, dt, list: hits.sort(kind === 'in' ? byArrival : (a, b) => a.ms - b.ms || Number(a.x.run.runNo) - Number(b.x.run.runNo)) };
+    }
+    return null;
+  })();
+  nextCache.set(key, job);
+  return job;
+}
+// "tonight" / "today" / "tomorrow" / "Monday" for a moment ahead.
+function dayWord(ms) {
+  const t = new Date(ms), n = new Date();
+  const days = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 86400000);
+  if (days <= 0) return t.getHours() >= 18 ? 'tonight' : 'today';
+  if (days === 1) return 'tomorrow';
+  return t.toLocaleDateString('en-US', { weekday: 'long' });
+}
+// "in 2 hours 31 minutes" / "in 12 minutes" / "in 40 seconds", ticking.
+function countdown(ms) {
+  const sec = Math.max(0, Math.round((ms - Date.now()) / 1000));
+  if (sec <= 0) return 'now';
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+  const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+  if (h) return 'in ' + pl(h, 'hour') + (m ? ' ' + pl(m, 'minute') : '');
+  if (m) return 'in ' + pl(m, 'minute');
+  return 'in ' + pl(sec, 'second');
+}
+// " to Wycombe Loop" / " from Wycombe Loop": the location picked.
+const onlyText = () => (placeSel ? (view === 'out' ? ' to ' : ' from ') + placeSel : '');
+// The banner (all of today's done, or none today) and, once found, the next one.
+function doneBannerHtml(none) {
+  const word = view === 'out' ? 'pull outs' : 'pull ins';
+  const head = none ? 'No ' + word + esc(onlyText()) + ' today.'
+                    : 'All of today’s ' + word + esc(onlyText()) + ' are complete.';
+  return '<div class="po-done' + (view === 'in' ? ' in' : '') + '"><div class="po-done-t">' + (none ? '' : '✓ ') + head + '</div>' +
+         '<div class="po-done-next" id="poNext">Finding the next ' + (view === 'out' ? 'pull out' : 'pull in') + '…</div></div>' +
+         (none ? '' : '<div id="poRecent"><div class="po-day-h done">Last ' + RECENT + ' minutes</div></div>') +
+         '<div id="poNextDay"></div>';
+}
+// The next day's list as normal cards, under a heading with that day's name (deen).
+let nextShown = null;               // { k, list } on the page, for the 30 s refresh
+let nextSeq = 0;
+async function fillNext() {
+  const kind = view, my = ++nextSeq, box = $('poNext'), days = $('poNextDay');
+  nextShown = null;
+  const nx = await nextDay(kind).catch(() => null);
+  if (my !== nextSeq || !box.isConnected) return;
+  if (!nx) { box.textContent = 'No ' + (kind === 'out' ? 'pull out' : 'pull in') + onlyText() + ' in the next week.'; return; }
+  const first = nx.list[0], d = new Date(nx.iso + 'T12:00:00');
+  box.innerHTML = (kind === 'out' ? 'Next pull out' : 'Next pull in') + ': <b>' + esc(dayWord(first.ms)) + ' at ' + esc(fmtClock(dueAt(first))) + '</b>, ' +
+    '<span class="po-cd" data-ms="' + first.ms + '">' + esc(countdown(first.ms)) + '</span>.';
+  days.innerHTML = '<div class="po-day-h">' + (nx.k === 1 ? 'Tomorrow · ' : '') + esc(d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })) +
+    '<span class="po-sub">' + nx.list.length + ' ' + (kind === 'out' ? 'pull out' : 'pull in') + (nx.list.length === 1 ? '' : 's') + ' · ' + esc(dayLabel(nx.dt)) + ' schedule</span></div>';
+  const els = nx.list.map((e, i) => evCard(e, 'po-nx' + (i ? '' : ' next'), dueText(dueAt(e) + nx.k * 1440, nowMin())));
+  days.append(...els);
+  PaTags.resolveBlockTags(days);
+  nextShown = nx;
+  // Where each goes first / comes from, once the timetables are here.
+  await Promise.all(nx.list.map(async (e, i) => {
+    if (e.place === undefined) e.place = await placeOf(e.x.run, e.piece, kind);
+    if (my === nextSeq) els[i].querySelector('.po-place').innerHTML = placeHtml(e);
+  }));
+}
+// Every second: the countdown; at 0, the next day's list takes over.
+setInterval(() => {
+  const cd = document.querySelector('#poNext .po-cd');
+  if (!cd) return;
+  const ms = +cd.dataset.ms;
+  cd.textContent = countdown(ms);
+  if (ms <= Date.now()) { nextCache.clear(); nextShown = null; build(); }
+}, 1000);
+
+// The top line's clock and "in 5 min" (a pull in's change with the live bus).
+function setDue(e, now) {
+  e.el.querySelector('.po-clock').textContent = fmtClock(dueAt(e));
+  e.el.querySelector('.po-due').textContent = dueText(dueAt(e), now);
+}
+function dueText(min, now) {
+  const d = min - now;
+  if (d === 0) return 'now';
+  const a = Math.abs(d), h = Math.floor(a / 60), m = a % 60;
+  const t = h ? h + 'h ' + (m ? m + 'm' : '') : m + ' min';
+  return d > 0 ? 'in ' + t.trim() : t.trim() + ' ago';
+}
+
+function renderDays() {
+  const dist = curDist();
+  const days = dist && dist.days && dist.days.length ? dist.days : PaTags.STD_DAYS;
+  const html = PaTags.dayTags(days, selDay || todayName(), todayName(), 'data-po-day');
+  if ($('poDays').innerHTML !== html) $('poDays').innerHTML = html;
+  // The sticky header's height, so a scrolled-to card isn't hidden under it.
+  document.documentElement.style.setProperty('--po-hh', document.querySelector('.po-head').offsetHeight + 'px');
+}
+
+// One pull out / pull in as a card. due: "in 5 min" on its top line ('' = none).
+function evCard(e, cls, due) {
+  const r = e.x.run;
+  const top = document.createElement('div');
+  top.className = 'po-time';
+  top.innerHTML = '<span class="po-kind">' + (view === 'out' ? 'OUT' : 'ARRIVAL') + '</span>' +
+    '<span class="po-clock">' + esc(fmtClock(dueAt(e))) + '</span>' +
+    // Block tag: the route the block runs at that moment ("21/9140").
+    '<span class="po-where">' + PaTags.blockTag(e.rt, e.block) + '</span>' +
+    (due ? '<span class="po-due" data-min="' + dueAt(e) + '">' + esc(due) + '</span>' : '');
+  const c = card(modelFromRun(r), { paddleUrl: e.url, printUrl: printPaddleUrl($('depotSelect').dataset.slug, r.runNo, r.dayType) });
+  const seg = c.querySelectorAll('.prc-seg')[e.piece];
+  if (seg) seg.classList.add('po-hit');
+  // All the run's routes stay listed; this piece's is marked (yellow: by the schedule).
+  const rts = c.querySelector('.prc-routes');
+  if (rts) rts.innerHTML = PaTags.routeList([...new Set(r.pieces.map(p => p.routeLabel))], e.route, false, (a, b) => a === b);
+  // Last on the card: where the bus goes first (pull in: the terminal it comes from).
+  const place = document.createElement('div');
+  place.className = 'po-place';
+  place.innerHTML = placeHtml(e);
+  c.appendChild(place);
+  const wrap = document.createElement('div');
+  wrap.className = 'po-ev' + (view === 'in' ? ' in' : '') + (cls ? ' ' + cls : '');
+  wrap.appendChild(stack(top, c, r.dayType));
+  e.el = wrap;
+  return wrap;
+}
+
+const leftText = (list, now) => list.filter(e => !isPast(e, now)).length + ' left today';
+function render(scroll) {
+  nextSeq++; nextShown = null;
+  const all = inView(), now = nowMin(), other = otherDay();
+  renderDays();
+  const list = all;
+  document.querySelectorAll('.po-tab').forEach(b => b.classList.toggle('on', b.dataset.po === view));
+  const label = $('depotSelect').value;
+  const word = view === 'out' ? 'Pull Outs' : 'Pull Ins';
+  const dayName = other ? selDay : todayAlt ? 'Alternate' : todayName();
+  $('poLabel').innerHTML = esc(word) + ' · <span id="poCount">' + (other ? list.length : leftText(list, now)) + '</span><span class="po-sub">' + esc(label) + (placeSel ? ' · ' + esc(placeSel) : '') + ' · ' + esc(dayName) + (view === 'in' ? ' · by arrival time' : ' · earliest to latest') + '</span>';
+  const box = $('poList');
+  if (!list.length) {
+    // Today, nothing at all (the depot doesn't run today): the next one.
+    if (!other) { box.innerHTML = doneBannerHtml(true); doneShown = true; fillNext(); return; }
+    box.innerHTML = '<div class="po-msg">No ' + esc(word.toLowerCase()) + esc(onlyText()) + ' on ' + esc(selDay) + '</div>';
+    return;
+  }
+  box.innerHTML = '';
+  for (const e of list) e.el = null;
+  // Current / next: the first one not more than 2 minutes past (today only).
+  const nextIdx = other ? -1 : list.findIndex(e => !isPast(e, now));
+  // Today's all done: the banner + the next one on top, no "ago" labels below.
+  const allDone = !other && nextIdx < 0;
+  doneShown = allDone;
+  if (allDone) { box.innerHTML = doneBannerHtml(false); fillNext(); }
+  list.forEach((e, i) => {
+    const past = !other && (allDone || i < nextIdx);
+    if (past && !isRecent(e, now)) return;       // older ones are not on the page (deen)
+    // All done: the last 15 minutes stay on top, before the next day's.
+    (allDone ? $('poRecent') : box).appendChild(evCard(e, (past ? 'past' : '') + (i === nextIdx ? ' next' : ''), other ? '' : dueText(dueAt(e), now)));
+  });
+  PaTags.resolveBlockTags(box);
+  if (scroll && (other || allDone)) window.scrollTo(0, 0);
+  else if (scroll) {
+    // Opens at the last few of the past 15 minutes, the current one below them
+    // (the others of those 15 minutes are right above).
+    const shown = list.filter(e => e.el), at = shown.indexOf(list[nextIdx]) - 2;
+    if (at > 0) requestAnimationFrame(() => shown[at].el.scrollIntoView({ block: 'start' }));
+    else window.scrollTo(0, 0);
+  }
+}
+
+// Every 30 s: "in 5 min" / "2 min ago" and which are past; at midnight, 4 AM
+// and 11 PM the day's set changes, so build again.
+// Pull ins: also how late the buses are, which can change their order.
+setInterval(() => {
+  tick();
+  if (view === 'in' && !otherDay() && !document.hidden) refreshLive();
+}, 30000);
+const refreshLive = () => loadLive().then(() => { applyLive(events); if (view === 'in') tick(); });
+function tick() {
+  const now = nowMin(), key = keyFor(now);
+  if (key !== dayKey) { build(); return; }
+  if (otherDay()) return;
+  const list = inView();
+  const nextIdx = list.findIndex(e => !isPast(e, now));
+  // The last one just passed (or the banner shows but one is ahead): redraw.
+  if ((nextIdx < 0) !== doneShown) { render(nextIdx < 0); return; }
+  if (doneShown) {                 // all done: the last ones go after 15 minutes, the next day's count down
+    for (const e of list) if (e.el) {
+      if (isRecent(e, now)) setDue(e, now);
+      else { e.el.remove(); e.el = null; }
+    }
+    if (nextShown) document.querySelectorAll('.po-nx .po-due').forEach(el => { el.textContent = dueText(+el.dataset.min + nextShown.k * 1440, now); });
+    return;
+  }
+  $('poCount').textContent = leftText(list, now);
+  // Cards go (past 15 minutes), turn gray or change places: keep what is on the
+  // screen where it is (most of it, when some cards move).
+  const top = document.querySelector('.po-head').getBoundingClientRect().bottom, box = $('poList');
+  const seen = window.scrollY > 0 ? list.filter(e => e.el).map(e => [e.el, e.el.getBoundingClientRect()]).filter(([, q]) => q.bottom > top && q.top < window.innerHeight) : [];
+  let at = box.firstElementChild, made = false;
+  list.forEach((e, i) => {
+    const past = i < nextIdx;
+    if (past && !isRecent(e, now)) {
+      if (e.el) { if (at === e.el) at = at.nextElementSibling; e.el.remove(); e.el = null; }
+      return;
+    }
+    if (!e.el) { evCard(e, '', dueText(dueAt(e), now)); made = true; }   // a late one is back
+    const el = e.el;
+    if (el === at) at = at.nextElementSibling; else box.insertBefore(el, at);
+    el.classList.toggle('past', past);
+    el.classList.toggle('next', i === nextIdx);
+    setDue(e, now);
+    if (view === 'in') el.querySelector('.po-place').innerHTML = placeHtml(e);
+  });
+  if (made) PaTags.resolveBlockTags(box);
+  const d = seen.filter(([el]) => el.isConnected).map(([el, q]) => el.getBoundingClientRect().top - q.top).sort((x, y) => x - y);
+  const by = d[d.length >> 1] || 0;
+  if (Math.abs(by) > 1) window.scrollBy(0, by);
+}
+
+// A card opens (and closes) with a tap; its buttons work as always.
+$('poList').addEventListener('click', e => {
+  if (e.target.closest('a,button')) return;
+  const el = e.target.closest('.po-ev');
+  if (el) el.classList.toggle('open');
+});
+
+document.querySelector('.po-bar').addEventListener('click', e => {
+  const b = e.target.closest('[data-po]');
+  if (!b || b.dataset.po === view) return;
+  view = b.dataset.po; lsSet('po_view', view);
+  placeSel = ''; fillPlaces();     // a first departure is not a last terminal
+  render(true);
+  if (view === 'in' && !otherDay()) refreshLive();
+});
+
+// Location dropdown: only the pull outs going there first (pull ins from there).
+$('placeSelect').addEventListener('change', () => { placeSel = $('placeSelect').value; render(true); });
+// Day tags: today = the live list; another day = that day's schedule.
+$('poDays').addEventListener('click', e => {
+  const b = e.target.closest('[data-po-day]');
+  if (!b) return;
+  const d = b.dataset.poDay;
+  if ((selDay || todayName()) === d) return;
+  selDay = d === todayName() ? '' : d;
+  build();
+});
+// The depot is app-wide: bt_depot (label), like Paddles / Live / Trip Sheets.
+$('depotSelect').addEventListener('change', () => { lsSet('bt_depot', $('depotSelect').value); build(); });
+window.addEventListener('storage', e => {
+  if (e.key !== 'bt_depot' || !e.newValue || e.newValue === $('depotSelect').value) return;
+  if ([...$('depotSelect').options].some(o => o.value === e.newValue)) { $('depotSelect').value = e.newValue; build(); }
+});
+
+(async function init() {
+  try {
+    const [seasons, ov] = await Promise.all([loadSeasons(), loadCalendarOverrides().catch(() => ({}))]);
+    overrides = ov || {};
+    const season = seasonFor(seasons, todayIso());
+    districts = season ? await loadManifest(season) : [];
+    const sel = $('depotSelect');
+    sel.innerHTML = districts.map(d => '<option value="' + esc(d.label || d.name) + '">' + esc(d.label || d.name) + '</option>').join('');
+    const saved = lsGet('bt_depot');
+    if (districts.some(d => (d.label || d.name) === saved)) sel.value = saved;
+    await build();
+  } catch (e) {
+    $('poList').innerHTML = '<div class="po-msg">Could not load the schedule. Check your connection and try again.</div>';
+  }
+})();
+</script>
+<script type="module" src="assets/pa-account-ui.js"></script>
+</body>
+</html>
